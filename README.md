@@ -1,267 +1,114 @@
-# 🧠 MRI Scan Quality Assessment & Pattern Analysis System for Parkinson's Disease
+# MRI Quality and Parkinson's Pattern Analysis
 
-![Python](https://img.shields.io/badge/Python-3.10+-blue)
-![PyTorch](https://img.shields.io/badge/PyTorch-2.0+-red)
-![Streamlit](https://img.shields.io/badge/Streamlit-1.x-orange)
-![License](https://img.shields.io/badge/License-MIT-green)
+A study project with two parts: it scores the quality of a brain MRI scan, then looks for patterns linked to Parkinson's disease in resting-state fMRI.
 
-A complete two-module pipeline for automated MRI analysis:
-1. **Quality Assessment** — evaluates MRI scan quality before analysis
-2. **Pattern Analysis** — detects Parkinson's Disease using fMRI functional connectivity
+**The Parkinson's model doesn't work on new people yet.** On 40 people from a dataset it had never seen, it was right 21 times, about the same as a coin flip.
 
----
+> For research and learning only. It is not a medical tool and must not be used for diagnosis.
 
-## 🖥️ Demo
+## Results
 
-![Pipeline Demo](outputs/demo_screenshot.png)
+| Test | People | Accuracy | Always guessing the larger group |
+|---|---|---|---|
+| Different dataset (TaoWu), never used in training | 40 | **52.5%** (21 of 40) | 50.0% |
+| 5-fold cross-validation on NEUROCON | 43 | 64.7% ± 8.9% | 62.8% |
+| Same people it was trained on (NEUROCON) | 43 | 100% (43 of 43) | Not a real test |
 
-**Pipeline Accuracy: 77.1% on 83 subjects**
+**Why this README used to say 77.1%:** that figure was 64 right out of 83, but 43 of those 83 were the people the model was trained on. Take them out and 52.5% is left. The apps in this repo still show 77.1%.
 
----
+What I take from this:
 
-## 🏗️ System Architecture
-```
-Raw MRI (.nii.gz)
-      │
-      ▼
-┌─────────────────────┐
-│  MODULE 1           │
-│  Quality Assessment │──── Grade: A/B/C/FAIL
-│  SNR, CNR,          │──── Score: 0-100
-│  Sharpness, FOV,    │
-│  Uniformity,        │
-│  Ghosting           │
-└────────┬────────────┘
-         │ PASS
-         ▼
-┌─────────────────────┐
-│  MODULE 2           │
-│  Pattern Analysis   │──── Prediction: PD / HC
-│  fMRI Connectivity  │──── Probability: 0-100%
-│  15-parcel brain    │──── Confidence: High/Med/Low
-│  FC + mALFF + ReHo  │
-└─────────────────────┘
+- **It memorised its training data.** It has 135 features and only 43 people to learn from.
+- **High confidence means little.** 13 of its 19 mistakes on TaoWu were marked "High" confidence.
+- **TaoWu is a hard test, and not quite a fair one.** Its scans took one image every 2.0 seconds and NEUROCON's every 3.48, but the pipeline used 3.48 for both. That affects the filtering, so it needs fixing before testing again.
+
+The saved predictions are in this repo, so you can check the split yourself:
+
+```python
+import json
+
+people = json.load(open("demo_data.json"))
+for name in ("neurocon", "taowu"):
+    group = [p for p in people if p["dataset"] == name]
+    right = sum(p["prediction"]["label"] == p["true_label"] for p in group)
+    print(name, right, "of", len(group))
 ```
 
----
+The 64.7% comes from my original training run, and its log isn't in the repo.
 
-## 📁 Project Structure
-```
-mri_quality_pattern_parkinson/
-├── src/
-│   ├── build_dataset.py          # Build label CSV from raw data
-│   ├── preprocess.py             # T1 MRI preprocessing pipeline
-│   ├── eda.py                    # Exploratory data analysis
-│   ├── extract_slices.py         # Extract 2D slices from 3D MRI
-│   ├── build_ntua_dataset.py     # NTUA dataset pipeline
-│   ├── quality_assessment.py     # Standalone QA module
-│   ├── fmri_connectivity.py      # fMRI feature extraction (v1)
-│   ├── fmri_v2.py                # fMRI feature extraction (v2)
-│   ├── fmri_neurocon.py          # NEUROCON-specific classifier
-│   ├── train_production.py       # Train production model
-│   ├── check_fmri.py             # fMRI file validation
-│   ├── fix_taowu_fmri.py         # TaoWu format fix utility
-│   └── pipeline.py               # Unified inference pipeline
-│
-├── data/
-│   └── labels/
-│       ├── dataset.csv           # Subject metadata + T1 paths
-│       ├── fmri_dataset.csv      # fMRI file registry
-│       ├── slices_dataset.csv    # 2D slice registry
-│       └── ntua_slices.csv       # NTUA slice registry
-│
-├── models/                       # Saved models (not in repo)
-│   ├── production_classifier.pkl
-│   ├── production_parcellator.pkl
-│   └── production_config.json
-│
-├── outputs/                      # Generated outputs (not in repo)
-│
-├── app.py                        # Streamlit web application
-├── requirements.txt
-└── README.md
-```
+## How it works
 
----
+**1. Scan quality.** Six measurements from the T1 scan (signal-to-noise, contrast-to-noise, sharpness, brain coverage, uniformity and ghosting) are combined into a score out of 100 and a grade: A, B, C or FAIL. A scan graded FAIL isn't passed on.
 
-## 📊 Datasets
+All 83 scans got an A, scoring between 81.4 and 85.3. Sharpness and coverage came out the same for every scan. The check also gave a B to pure random noise, so it can't be trusted to catch a bad scan yet.
 
-| Dataset | Subjects | HC | PD | Modality | Source |
-|---------|----------|----|----|----------|--------|
-| NEUROCON | 43 | 16 | 27 | T1 + fMRI | [NITRC](https://fcon_1000.projects.nitrc.org/indi/retro/parkinsons.html) |
-| TaoWu | 40 | 20 | 20 | T1 + fMRI | [NITRC](https://fcon_1000.projects.nitrc.org/indi/retro/parkinsons.html) |
-| NTUA | 77 | 23 | 54 | MRI + DaT | [GitHub](https://github.com/ails-lab/ntua-parkinson-dataset) |
-| **Total** | **160** | **59** | **101** | | |
+**2. Parkinson's pattern.** From the fMRI scan:
 
-> **Note:** Datasets are not included in this repository due to size.
-> Download instructions below.
+1. Keep the brain voxels, remove drift, and filter to 0.01 to 0.10 Hz.
+2. Group the voxels into 15 regions with k-means.
+3. Build 135 features: how strongly each pair of regions moves together, plus two activity measures for each region.
+4. Keep the 40 most useful features and classify with gradient boosting.
 
----
+I also tried models on the T1 images (`train.py`, `train_2d.py`, `train_final.py`). Their results aren't recorded here.
 
-## ⚙️ Installation
+## Data
 
-### 1. Clone the repository
+| Dataset | People | Control | Parkinson's | Used for |
+|---|---|---|---|---|
+| [NEUROCON](https://fcon_1000.projects.nitrc.org/indi/retro/parkinsons.html) | 43 | 16 | 27 | Training the final model |
+| [TaoWu](https://fcon_1000.projects.nitrc.org/indi/retro/parkinsons.html) | 40 | 20 | 20 | Testing the final model |
+| [NTUA](https://github.com/ails-lab/ntua-parkinson-dataset) | 71 | 21 | 50 | T1 image experiments only |
+
+The NTUA numbers are the people in `data/labels/ntua_slices.csv`. The scans themselves aren't in this repo. NEUROCON (1.6 GB) and TaoWu (1.4 GB) are free to download under a CC BY-NC-SA licence:
+
 ```bash
-git clone https://github.com/YOUR_USERNAME/mri-parkinsons-analysis.git
-cd mri-parkinsons-analysis
+curl -O https://fcp-indi.s3.amazonaws.com/data/Projects/INDI/umf_pd/neurocon.tar.gz
+curl -O https://fcp-indi.s3.amazonaws.com/data/Projects/INDI/umf_pd/taowu.tar.gz
 ```
 
-### 2. Create virtual environment
+## Run the app
+
+Setup tested with Python 3.12 on Windows.
+
 ```bash
-python -m venv myenv
-myenv\Scripts\activate        # Windows
-# source myenv/bin/activate   # Mac/Linux
+git clone https://github.com/arya20072004/mri_quality_pattern_parkinson.git
+cd mri_quality_pattern_parkinson
+python -m venv .venv
+source .venv/bin/activate        # Windows: .venv\Scripts\activate
+pip install streamlit==1.28.2 altair==4.2.2 "pyarrow<18" nibabel scipy scikit-learn matplotlib
+streamlit run app_cloud.py
 ```
 
-### 3. Install dependencies
-```bash
-pip install -r requirements.txt
-```
+You can upload your own T1 and fMRI scans, or look through the saved results for the 83 people. Uploaded fMRI is sampled at every second voxel to save memory, so its results can differ from the full pipeline.
 
-### 4. Install PyTorch with CUDA (if you have NVIDIA GPU)
-```bash
-# CUDA 12.4
-pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu124
-```
+`requirements.txt` also covers training, but it doesn't limit `pyarrow`, and newer versions stop the app from starting.
+
+`app.py` is the original local version. It expects the folder path on my computer, so use `app_cloud.py`.
+
+## Retraining
+
+The scripts in `src/` won't run as they are:
+
+- Each one has the project path from my computer in `BASE`. Change it to yours.
+- The CSV files in `data/labels/` also contain my paths.
+- The script that fixed the format of the TaoWu fMRI files isn't in the repo.
+
+`src/train_production.py` trains the final model and only needs NEUROCON. `src/pipeline.py` runs both parts on everyone.
+
+## What I'd do next
+
+1. Use each scan's own timing instead of 3.48 for all of them.
+2. Report accuracy only on people the model hasn't seen, in the README and the apps.
+3. Train across both datasets, always testing on the one left out.
+4. Rework the quality check and test it on scans known to be bad.
+
+## References
+
+- NEUROCON and TaoWu: [INDI Parkinson's datasets](https://fcon_1000.projects.nitrc.org/indi/retro/parkinsons.html), NITRC
+- NTUA Parkinson Dataset: [ails-lab](https://github.com/ails-lab/ntua-parkinson-dataset)
+- Esteban et al. (2017), MRIQC: Advancing the automatic prediction of image quality in MRI
+- Skidmore et al., Reliability analysis of the resting state can sensitively and specifically identify the presence of Parkinson disease
 
 ---
 
-## 📥 Dataset Download
-
-### NEUROCON + TaoWu (free, no registration)
-```bash
-pip install awscli
-aws s3 sync s3://fcp-indi/data/Projects/NEUROCON/ neurocon_raw/ --no-sign-request
-aws s3 sync s3://fcp-indi/data/Projects/TaoWu/ taowu_raw/ --no-sign-request
-```
-
-### NTUA Dataset
-```bash
-git clone https://github.com/ails-lab/ntua-parkinson-dataset.git
-# On Windows, run the extraction script to handle special characters:
-python extract_ntua.py
-```
-
----
-
-## 🚀 Quick Start
-
-### Step 1 — Build dataset
-```bash
-python src/build_dataset.py
-```
-
-### Step 2 — Preprocess T1 MRI scans
-```bash
-python src/preprocess.py
-```
-
-### Step 3 — Fix TaoWu fMRI format
-```bash
-python src/fix_taowu_fmri.py
-```
-
-### Step 4 — Train production model
-```bash
-python src/train_production.py
-```
-
-### Step 5 — Run full pipeline on all subjects
-```bash
-python src/pipeline.py
-```
-
-### Step 6 — Launch Streamlit app
-```bash
-streamlit run app.py
-```
-
----
-
-## 📈 Results
-
-### Quality Assessment
-| Metric | Description | Threshold |
-|--------|-------------|-----------|
-| SNR | Signal-to-Noise Ratio | >15 = good |
-| CNR | Contrast-to-Noise Ratio | >5 = good |
-| Sharpness | Edge gradient magnitude | >60 = good |
-| FOV Coverage | Brain volume coverage | >70% = good |
-| Uniformity | Intensity uniformity | >50 = good |
-| Ghosting | Artifact level | <0.1 = good |
-
-**Grade Distribution (83 subjects):**
-- Grade A: majority of scans
-- Grade B: some scans
-- FAIL: 0 scans
-
-### Pattern Analysis (fMRI Connectivity)
-| Metric | Value |
-|--------|-------|
-| Dataset | NEUROCON (43 subjects) |
-| Features | 135 (FC + mALFF + ReHo) |
-| Classifier | Gradient Boosting |
-| CV Accuracy | 64.7% ± 8.9% |
-| Sensitivity | 74.1% (PD detection) |
-| Pipeline Accuracy | **77.1%** (83 subjects) |
-
----
-
-## 🔬 Methods
-
-### Quality Assessment
-Computes 6 metrics from raw T1 MRI:
-- **SNR** — mean signal / std of background noise
-- **CNR** — |mean(WM) - mean(GM)| / std(background)
-- **Sharpness** — mean gradient magnitude (motion proxy)
-- **FOV Coverage** — estimated brain volume vs expected
-- **Uniformity** — 100 - coefficient of variation × 100
-- **Ghosting** — std(outside brain) / mean(inside brain)
-
-### fMRI Connectivity Pipeline
-1. Brain masking (30th percentile threshold)
-2. Linear detrending + z-score normalization
-3. Bandpass filtering (0.01–0.10 Hz)
-4. Data-driven parcellation (k-means, 15 parcels)
-5. Functional connectivity matrix (Fisher Z-transformed Pearson r)
-6. mALFF (amplitude of low-frequency fluctuations)
-7. ReHo proxy (regional homogeneity)
-8. Gradient Boosting classification (SelectKBest top-40 features)
-
----
-
-## 🖥️ Streamlit App Features
-
-- **Upload & Analyze** — upload T1 + fMRI → instant quality + PD prediction
-- **Dataset Results** — visualize all 83 subjects with grade distribution
-- **Interactive FC matrix** — plotly heatmap of brain connectivity
-- **BOLD timeseries** — resting-state signal visualization
-- **PD Risk gauge** — intuitive probability display
-
----
-
-## ⚠️ Disclaimer
-
-This system is for **research purposes only** and is **not intended for clinical diagnosis**.
-All predictions should be interpreted by qualified medical professionals.
-
----
-
-## 👤 Author
-
-**Arya** — Computer Engineering (AI & Data Science), MIT-WPU Pune
-
----
-
-## 📄 License
-
-MIT License — see [LICENSE](LICENSE) for details.
-
----
-
-## 📚 References
-
-1. NEUROCON/TaoWu datasets — NITRC INDI Parkinson's Initiative
-2. NTUA Parkinson Dataset — ails-lab, NTUA
-3. Esteban et al. (2017) — MRIQC: Advancing the automatic prediction of image quality in MRI
-4. Skidmore et al. — Reliability analysis of the resting state can sensitively and specifically identify the presence of Parkinson disease
+Made by Arya Borhade. More projects on [my portfolio](https://arya-borhade.vercel.app/).
