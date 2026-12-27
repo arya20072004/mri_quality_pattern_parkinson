@@ -14,7 +14,7 @@ A study project with two parts: it scores the quality of a brain MRI scan, then 
 | 5-fold cross-validation on NEUROCON | 43 | 64.7% ± 8.9% | 62.8% |
 | Same people it was trained on (NEUROCON) | 43 | 100% (43 of 43) | Not a real test |
 
-**Why this README used to say 77.1%:** that figure was 64 right out of 83, but 43 of those 83 were the people the model was trained on. Take them out and 52.5% is left. The apps in this repo still show 77.1%.
+**Why this README used to say 77.1%:** that figure was 64 right out of 83, but 43 of those 83 were the people the model was trained on. Take them out and 52.5% is left. The apps now show 52.5% too.
 
 What I take from this:
 

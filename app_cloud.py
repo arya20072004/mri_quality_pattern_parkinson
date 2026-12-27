@@ -296,7 +296,7 @@ with st.sidebar:
     st.markdown("1. Upload T1 MRI\n2. Quality Check\n3. Upload fMRI\n4. PD Prediction")
     st.divider()
     st.markdown("**Dataset:**")
-    st.info("83 subjects\n36 HC | 47 PD\nAccuracy: 77.1%")
+    st.info("83 subjects\n36 HC | 47 PD\nAccuracy on new people: 52.5%")
     st.divider()
     st.caption("⚠️ Research use only.\nNot for clinical diagnosis.")
 
@@ -513,15 +513,19 @@ with tab2:
     total     = len(demo_df)
     passed    = (demo_df["QA Grade"] != "FAIL").sum()
     predicted = demo_df[demo_df["Prediction"] != "N/A"]
-    correct   = (predicted["Correct"] == "✓").sum()
+    # Only TaoWu is a fair test: the model was trained on NEUROCON
+    new       = predicted[predicted["Dataset"] == "taowu"]
+    correct   = (new["Correct"] == "✓").sum()
 
     m1,m2,m3,m4 = st.columns(4)
     m1.metric("Total Subjects",   total)
     m2.metric("Quality Passed",   f"{passed}/{total}")
     m3.metric("With Prediction",  len(predicted))
-    m4.metric("Pipeline Accuracy",
-              f"{correct/len(predicted):.1%}"
-              if len(predicted)>0 else "N/A")
+    m4.metric("Accuracy on New People",
+              f"{correct/len(new):.1%}"
+              if len(new)>0 else "N/A")
+    st.caption("Accuracy counts only the 40 TaoWu people. The model was trained "
+               "on the other 43, so they aren't a fair test.")
 
     st.divider()
     gc1, gc2 = st.columns(2)
@@ -644,7 +648,7 @@ with tab3:
     - Features: FC matrix + mALFF + ReHo (135 features)
     - Gradient Boosting classifier
     - CV Accuracy: 64.7% | Sensitivity: 74.1%
-    - **Pipeline Accuracy: 77.1%** (83 subjects)
+    - **Accuracy on new people: 52.5%** (21 of 40, about the same as a coin flip)
 
     **Datasets**
     | Dataset | Subjects | HC | PD |
@@ -662,4 +666,4 @@ with tab3:
     c1.metric("Total Subjects",   "83")
     c2.metric("Features",         "135")
     c3.metric("CV Accuracy",      "64.7%")
-    c4.metric("Pipeline Accuracy","77.1%")
+    c4.metric("Accuracy on New People","52.5%")
