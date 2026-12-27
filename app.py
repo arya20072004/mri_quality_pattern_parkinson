@@ -497,6 +497,9 @@ with tab2:
             pred = r.get("prediction")
             rows.append({
                 "Subject":      r["subject"],
+                # Same ID range as src/save_demo_data.py
+                "Dataset":      "neurocon" if "032014" <= r["subject"][-6:]
+                                <= "032056" else "taowu",
                 "True Label":   "Patient" if r.get("true_label")==1
                                 else "Control",
                 "QA Grade":     qa.get("grade","?"),
@@ -517,14 +520,18 @@ with tab2:
         total     = len(df)
         passed    = (df["QA Grade"] != "FAIL").sum()
         predicted = df[df["Prediction"] != "N/A"]
-        correct   = (predicted["Correct"] == "✓").sum()
+        # Only TaoWu is a fair test: the model was trained on NEUROCON
+        new       = predicted[predicted["Dataset"] == "taowu"]
+        correct   = (new["Correct"] == "✓").sum()
 
         m1.metric("Total Subjects",   total)
         m2.metric("Quality Passed",   f"{passed}/{total}")
         m3.metric("PD Predictions",   len(predicted))
-        m4.metric("Pipeline Accuracy",
-                  f"{correct/len(predicted):.1%}"
-                  if len(predicted) > 0 else "N/A")
+        m4.metric("Accuracy on New People",
+                  f"{correct/len(new):.1%}"
+                  if len(new) > 0 else "N/A")
+        st.caption("Accuracy counts only the TaoWu people. The model was "
+                   "trained on the NEUROCON people, so they aren't a fair test.")
 
         # Grade distribution
         st.divider()
@@ -605,7 +612,7 @@ with tab3:
     - TaoWu: 40 subjects (20 HC + 20 PD), TR=2.00s
     - NTUA: 77 subjects (23 HC + 54 PD), PNG format
 
-    **Pipeline Accuracy (83 subjects): 77.1%**
+    **Accuracy on new people: 52.5%** (21 of 40, about the same as a coin flip)
 
     ---
     ⚠️ *This system is for research purposes only and is not intended
@@ -618,4 +625,4 @@ with tab3:
     c1, c2, c3 = st.columns(3)
     c1.metric("Datasets",        "3")
     c2.metric("Total Subjects",  "83")
-    c3.metric("Pipeline Accuracy","77.1%")
+    c3.metric("Accuracy on New People","52.5%")
